@@ -12,7 +12,7 @@ exactly, and an 8-player game for learning agents.
 - [x] CFR+ solver with a NashConv check
 - [x] Analysis of the solved strategies
 - [x] 8-player game with secret, simultaneous and sequential ballots
-- [ ] Random and heuristic baselines
+- [x] Random and heuristic baselines, with evaluation and charts
 - [ ] Learning agents
 
 ## Toy game
@@ -51,6 +51,12 @@ The ballot decides what players can see:
 
 A policy needs `vote(obs, candidates) -> target` and may define `start(seat, role)` and
 `end(reward)`. Pass a list of 8 policies to `WerewolfGame(ballot=...).play(...)`.
+`werewolf/agents.py` has the baselines. `Seat(villager_policy, wolf_policy)` plays whichever
+role it is dealt. `RandomPolicy` votes uniformly at random. `HeuristicVillager` votes for the
+player with the worst record (votes against revealed villagers minus votes for revealed
+werewolves). `HeuristicWolf` has both werewolves vote together for the villager who looks
+most suspicious.
+
 `candidate_features(obs, c)` summarises what a player can see about candidate `c`, each
 value capped at 2: `voted_out_villagers`, `voted_for_wolves`, `past_votes_received`,
 `votes_today`, `leading_today`, `is_partner`. Under the secret ballot the per-voter
@@ -75,6 +81,8 @@ Run from the repo root. Outputs go to `results/`, which git ignores.
 | Solve the 5-player, 1-day game | `python scripts/solve_toy.py 300 5 1` | about 6 min |
 | Solve the 4-player, 2-day game | `python scripts/solve_toy.py 150 4 2` | about 15 min |
 | Summarise a solved game | `python scripts/analyze_toy.py 5 1` | seconds |
+| Baseline win rates on every ballot | `python scripts/eval_baselines.py 20000` | about 1 min |
+| Charts | `python scripts/plots.py` | seconds |
 
 `solve_toy.py` runs CFR+ and records NashConv (the total amount players could gain by
 deviating; 0 means an exact equilibrium) every 10 iterations. `analyze_toy.py` reports the
