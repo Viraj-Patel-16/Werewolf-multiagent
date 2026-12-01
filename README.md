@@ -11,7 +11,7 @@ exactly, and an 8-player game for learning agents.
 - [x] Toy game as an OpenSpiel game
 - [x] CFR+ solver with a NashConv check
 - [x] Analysis of the solved strategies
-- [ ] 8-player game with secret, simultaneous and sequential ballots
+- [x] 8-player game with secret, simultaneous and sequential ballots
 - [ ] Random and heuristic baselines
 - [ ] Learning agents
 
@@ -30,6 +30,31 @@ exactly, and an 8-player game for learning agents.
 | --- | --- | --- |
 | 5 players, 1 day | 682 | 1/5 |
 | 4 players, 2 days | 1,760 | 1/2 |
+
+## 8-player game
+
+`werewolf/env.py`: 8 players, 2 werewolves who know each other, up to 3 rounds.
+
+- **Night:** one living villager, chosen at random, is eliminated and revealed.
+- **Day:** every living player votes for another living player. The player with the most
+  votes is eliminated (ties broken at random), and their role is revealed.
+- **Winner:** villagers when both werewolves are gone; werewolves when they equal or
+  outnumber the villagers. With 8 players this always happens within 3 rounds.
+
+The ballot decides what players can see:
+
+| Ballot | What everyone sees |
+| --- | --- |
+| `secret` | Only each day's vote totals and the eliminated player's role |
+| `simultaneous` | Everyone votes at once, then who voted for whom is revealed |
+| `sequential` | Players vote one at a time in a random order, and each vote is public immediately |
+
+A policy needs `vote(obs, candidates) -> target` and may define `start(seat, role)` and
+`end(reward)`. Pass a list of 8 policies to `WerewolfGame(ballot=...).play(...)`.
+`candidate_features(obs, c)` summarises what a player can see about candidate `c`, each
+value capped at 2: `voted_out_villagers`, `voted_for_wolves`, `past_votes_received`,
+`votes_today`, `leading_today`, `is_partner`. Under the secret ballot the per-voter
+features are always 0.
 
 ## Setup
 
