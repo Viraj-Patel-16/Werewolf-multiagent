@@ -2,9 +2,10 @@
 
 COMP 4116 Multiagent Systems final project (Alexandru Adam, Viraj Patel, Dylan Loree).
 
-We study a voting-only version of Werewolf. Can villagers identify the werewolves from votes
-alone, and can the werewolves hide? We use two games: a toy game small enough to solve
-exactly, and an 8-player game for learning agents.
+We start with a voting-only version of Werewolf. Can villagers identify the werewolves from votes
+alone, and can the werewolves hide? We use two games: a toy game small enough to check
+every possible vote, and an 8-player game for learning agents. We then let players
+talk before voting and let the werewolves choose whom to eliminate at night.
 
 ## Status
 
@@ -13,9 +14,12 @@ exactly, and an 8-player game for learning agents.
 - [x] Analysis of the solved strategies
 - [x] 8-player game with secret, simultaneous and sequential ballots
 - [x] Random and heuristic baselines, with evaluation and charts
-- [x] Tabular self-play learners (shared and independent), first 5-seed results
-- [ ] Learners on the toy game, compared with the CFR+ solution
-- [ ] 10 seeds per condition and the final analysis
+- [x] Tabular self-play learners (shared and independent)
+- [x] Learners on the toy game, compared with the CFR+ solution
+- [x] Self-play with 10 seeds per condition
+- [x] Learned villagers against different werewolf strategies
+- [x] Discussion and night choices
+- [x] Games with 8, 12, 16 and 20 players, with and without a seer
 
 ## Toy game
 
@@ -37,7 +41,7 @@ exactly, and an 8-player game for learning agents.
 
 `werewolf/env.py`: 8 players, 2 werewolves who know each other, up to 3 rounds.
 
-- **Night:** one living villager, chosen at random, is eliminated and revealed.
+- **Night:** one living villager, chosen at random by default, is eliminated and revealed.
 - **Day:** every living player votes for another living player. The player with the most
   votes is eliminated (ties broken at random), and their role is revealed.
 - **Winner:** villagers when both werewolves are gone; werewolves when they equal or
@@ -70,46 +74,75 @@ value capped at 2: `voted_out_villagers`, `voted_for_wolves`, `past_votes_receiv
 `votes_today`, `leading_today`, `is_partner`. Under the secret ballot the per-voter
 features are always 0.
 
+## Additional strategies
+
+What if the werewolves vote just like villagers? In `scripts/matchups.py` we give the
+werewolves the same `HeuristicVillager` rule as the villagers. They can now vote against
+their own partner. We also try hiding who voted for whom from the trained villagers.
+They still see the vote totals.
+
+`werewolf/strategies.py` has the other strategies. `RecordVillager` adds a point for
+each time a player was the only one to vote for someone, and one more if they voted
+with the same player on at least two days. In games with a seer, one villager privately
+checks another player's role each night and votes for a known werewolf if possible.
+
+## Communication
+
+Before voting, each player can accuse someone, defend someone or stay silent. Everyone
+chooses at once. We then reveal all the statements and let the players vote. A player
+can accuse someone and still vote for somebody else.
+
+At night, the werewolves can choose whom to eliminate. For example, we compare going
+after someone who voted against a werewolf with going after someone who accused one.
+We also let the werewolves learn whom to pick.
+
 ## Setup
 
-```
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+Run from the repo root. On Windows, use WSL for the full test suite. The 8-player game
+runs without OpenSpiel, but the toy game needs it.
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
 python -m pytest -q
 ```
 
-OpenSpiel supports Linux and macOS. On Windows, use WSL.
-
 ## Reproduce the results
 
-Run from the repo root. Outputs go to `results/`, which git ignores.
+Run these in order. Outputs go to `results/`, which Git ignores. Running the same
+experiment again replaces its results. Times are approximate and vary by machine.
 
-| Step | Command | Time on a laptop |
+| Step | Command | Estimated time |
 | --- | --- | --- |
-| Solve the 5-player, 1-day game | `python scripts/solve_toy.py 300 5 1` | about 6 min |
-| Solve the 4-player, 2-day game | `python scripts/solve_toy.py 150 4 2` | about 15 min |
-| Summarise a solved game | `python scripts/analyze_toy.py 5 1` | seconds |
+| Solve the 5-player, 1-day game | `python scripts/solve_toy.py 300 5 1` | about 8 min |
+| Summarise the 1-day game | `python scripts/analyze_toy.py 5 1` | seconds |
+| Solve the 4-player, 2-day game | `python scripts/solve_toy.py 200 4 2` | about 5 min |
+| Summarise the 2-day game | `python scripts/analyze_toy.py 4 2` | seconds |
+| Train learners on the 1-day game | `python scripts/learn_toy.py` | about 1 min |
 | Baseline win rates on every ballot | `python scripts/eval_baselines.py 20000` | about 1 min |
-| One learning run | `python scripts/train.py --ballot sequential --mode shared --seed 0` | about 4 min |
-| All 30 learning runs | `sh scripts/run_learning.sh` | about 1 hour on 2 cores |
+| All 60 self-play runs | `python scripts/batch.py 2` | tens of minutes |
+| Different opponents, group sizes and seer | `python scripts/matchups.py 2` | several minutes |
+| Discussion and night choices | `python scripts/extensions.py 2` | several minutes |
 | Charts and learning summary | `python scripts/plots.py` | seconds |
+| Figures for the paper | `python scripts/figures.py` | seconds |
 
-`solve_toy.py` runs CFR+ and records NashConv (the total amount players could gain by
-deviating; 0 means an exact equilibrium) every 10 iterations. `analyze_toy.py` reports the
-villagers' win rate under the solved strategies, compared with random voting, and how
-differently the werewolf and a villager vote at the same history on day 1.
+The `2` passed to `batch.py`, `matchups.py` and `extensions.py` sets the number of
+workers. For one learning run, try `python scripts/train.py --ballot sequential --mode shared --seed 0`.
 
-## Results so far
+## Results
 
-**Toy game (CFR+).** Villagers win no more often than under random voting:
+**Toy game (CFR+).** NashConv is the sum of what each player could gain by changing
+their strategy alone. A NashConv of 0 means nobody can gain by switching.
 
-| Version | Villagers win, solved | Villagers win, random voting | NashConv |
+| Version | Villagers win, CFR+ | Villagers win, random voting | NashConv |
 | --- | --- | --- | --- |
-| 5 players, 1 day (300 iterations) | 20.00% | 20.00% | 0.0003 |
-| 4 players, 2 days (150 iterations) | 50.07% | 50.00% | 0.015 |
+| 5 players, 1 day (300 iterations) | 20.00% | 20.00% | 0.00031 |
+| 4 players, 2 days (200 iterations) | 50.04% | 50.00% | 0.00842 |
 
-In the solved strategies the werewolf votes exactly like a villager at every seat where
-someone still votes after it. In the 1-day game only the last voter differs.
+In the 1-day game the werewolf votes almost exactly like a villager in the first four
+seats. Only the last voter differs much. After 20,000 games per seed, the learners
+won 32.8% of games as villagers, but their mean NashConv was still 0.625.
 
 **Baselines (8 players, 20,000 games each, against coordinated heuristic werewolves).**
 
@@ -119,13 +152,29 @@ someone still votes after it. In the 1-day game only the last voter differs.
 | Public, all at once | 10.2% | 31.9% |
 | Public, one at a time | 8.7% | 36.0% |
 
-**Self-play learners (5 seeds, 100,000 games, mean villager win rate).**
+In a separate test of 10,000 games, both teams used the basic villager rule. Villagers
+won 22.4% with simultaneous public votes. That is close to the 22.9% we get from random voting.
 
-| Ballot | Independent | Shared | Role-prediction AUC (shared) |
+**Self-play learners (10 seeds, 100,000 games per seed, mean villager win rate).**
+
+| Ballot | Independent | Shared | Postgame role-prediction AUC (shared) |
 | --- | --- | --- | --- |
-| Secret | 23.7% | 14.2% | n/a |
-| Public, all at once | 26.6% | 33.7% | 0.76 |
-| Public, one at a time | 31.8% | 33.4% | 0.81 |
+| Secret | 21.5% | 24.5% | n/a |
+| Public, all at once | 27.3% | 32.6% | 0.76 |
+| Public, one at a time | 32.0% | 35.3% | 0.81 |
 
-Learned werewolves remain easy to tell apart from villagers (AUC well above 0.5) and still
-vote against their own partner 6-23% of the time, so they have not learned to hide.
+The classifier sees the completed game, including roles revealed after a vote.
+To check what villagers knew when they voted, we also measured how often their
+day-2 votes hit a werewolf and how often they voted together.
+
+**Discussion (10 seeds, 30,000 games per seed, simultaneous votes and random nights).**
+
+| Players | Villagers win |
+| --- | --- |
+| Trained and tested without discussion | 30.6% |
+| Trained and tested with discussion | 54.9% |
+| Same trained speakers, tested without discussion | 41.4% |
+
+When we turned off discussion after training, villagers won less often in 7 of 10 runs.
+With discussion, targeting an accuser at night lowered the villagers' win rate from
+54.9% to 53.7%.

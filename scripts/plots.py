@@ -1,4 +1,4 @@
-"""Presentation figures from results/. Usage: python scripts/plots.py
+"""Experiment figures from results/. Usage: python scripts/plots.py
 Writes results/figures/toy_nashconv.png and results/figures/baselines.png
 """
 import glob, os
@@ -69,8 +69,8 @@ def baselines():
             ax.text(xx, hi * 100 + 1.0, f"{v * 100:.0f}%", ha="center", color=INK, fontsize=11)
     ax.set_xticks(x, [BALLOT_LABEL[b] for b in BALLOTS]); ax.set_ylabel("Villager win rate (%)")
     ax.set_ylim(0, 50); ax.legend(frameon=False, loc="upper left"); ax.grid(axis="x", visible=False)
-    title(ax, "Reading votes only helps when votes are public",
-          f"8 players vs 2 coordinated heuristic werewolves, {int(df.games.iloc[0]):,} games per bar, 95% CI")
+    title(ax, "Voting against coordinated wolves",
+          f"6 villagers vs 2 coordinated heuristic werewolves, {int(df.games.iloc[0]):,} games per bar, 95% CI")
     fig.tight_layout(); fig.savefig(os.path.join(FIG, "baselines.png")); plt.close(fig)
 
 
@@ -131,7 +131,7 @@ def learning_bars(df):
     ax.set_xlim(-0.5, 2.85)
     ax.set_xticks(x, [BALLOT_LABEL[b] for b in BALLOTS]); ax.set_ylabel("Villager win rate (%)")
     ax.set_ylim(0, 55); ax.legend(frameon=False, loc="upper left"); ax.grid(axis="x", visible=False)
-    title(ax, "With public votes, learned villagers win more often",
+    title(ax, "Villager wins after self-play",
           "Self-play, 100,000 training games; bars = mean over seeds, whiskers = 1 s.d.")
     fig.tight_layout(); fig.savefig(os.path.join(FIG, "learning_win.png")); plt.close(fig)
 
@@ -141,7 +141,7 @@ def learning_summary(df):
     out = (last.groupby(["ballot", "mode"])
                .agg(seeds=("seed", "nunique"), villager_win=("villager_win", "mean"),
                     villager_win_sd=("villager_win", "std"), day2_hit=("day2_hit", "mean"),
-                    bussing=("bussing", "mean"), mimicry_auc=("mimicry_auc", "mean"))
+                    bussing=("bussing", "mean"), postgame_auc=("postgame_auc", "mean"))
                .reset_index())
     out.to_csv(os.path.join(RES, "learning_summary.csv"), index=False)
     print(out.round(3).to_string(index=False))
@@ -154,10 +154,10 @@ if __name__ == "__main__":
     if df is not None:
         n = df[df["mode"] == "shared"].groupby("ballot").seed.nunique().min()
         learning_bars(df)
-        learning(df, "mimicry_auc", "learning_mimicry.png", "Role-prediction AUC",
-                 "Learned werewolves have not learned to hide",
-                 "How well a classifier spots werewolves from their votes; 0.5 = indistinguishable",
-                 ["simultaneous", "sequential"], ref=0.5, ref_label="werewolves fully hidden",
+        learning(df, "postgame_auc", "learning_mimicry.png", "Role-prediction AUC",
+                 "Roles can be predicted after play",
+                 "Classifier uses the completed game, including later reveals",
+                 ["simultaneous", "sequential"], ref=0.5, ref_label="chance",
                  scale=1, ylim=(0.4, 1.0))
         learning_summary(df)
     print("figures in", FIG)

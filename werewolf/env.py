@@ -5,7 +5,7 @@ Rules
 * N players (default 8), K werewolves (default 2). Roles assigned uniformly at random.
   Werewolves know each other; villagers know only their own role.
 * Each round = night, then day.
-  - Night: one living villager, chosen uniformly at random, is eliminated and revealed.
+  - Night: one living villager is eliminated and revealed (uniform by default).
   - Day: every living player votes for one other living player. Plurality elimination,
     ties broken uniformly at random. The eliminated player's role is revealed.
 * Villagers win when all werewolves are gone. Werewolves win when they equal or
@@ -39,6 +39,8 @@ class Observation:
     past_tallies: list         # per earlier day: dict target -> votes received
     today: list                # (voter, target) already cast today (sequential only)
     ballot: str
+    messages: tuple = ()
+    inspection: tuple = ()
 
 
 @dataclass
@@ -49,13 +51,18 @@ class GameRecord:
     days: list = field(default_factory=list)   # per day: list of (voter, target, voter_role, target_role)
     eliminated_by_vote: list = field(default_factory=list)
     night_victims: list = field(default_factory=list)
+    messages: list = field(default_factory=list)
+    inspections: list = field(default_factory=list)
 
 
 class WerewolfGame:
-    def __init__(self, n_players=8, n_wolves=2, ballot="sequential", rng=None):
-        assert ballot in BALLOTS
+    def __init__(self, n_players=8, n_wolves=2, ballot="sequential", rng=None,
+                 night=None, discussion=False, seer=False):
+        if ballot not in BALLOTS or not 0 < 2 * n_wolves < n_players:
+            raise ValueError("Invalid ballot or team sizes")
         self.n, self.k, self.ballot = n_players, n_wolves, ballot
         self.rng = rng if rng is not None else np.random.default_rng()
+        self.night, self.discussion, self.seer = night, discussion, seer
 
     # ------------------------------------------------------------------
     def play(self, agents):
@@ -73,29 +80,58 @@ class WerewolfGame:
         revealed = {}
         past_votes, past_tallies = [], []
         day = 0
+        seer = int(rng.choice(np.flatnonzero(roles == VILLAGER))) if self.seer else None
+        if self.night:
+            self.night.start()
+
+        def observe(player):
+            partners = tuple(p for p in alive if roles[p] == WOLF and p != player)
+            return Observation(
+                me=player, role=int(roles[player]), day=day, alive=tuple(alive),
+                partners=partners if roles[player] == WOLF else (),
+                revealed=dict(revealed), past_votes=past_votes, past_tallies=past_tallies,
+                today=list(today) if self.ballot == "sequential" else [],
+                ballot=self.ballot, messages=messages,
+                inspection=tuple(rec.inspections) if player == seer else ())
+
         while True:
-            # ---- night: a random villager dies --------------------------
             villagers = [p for p in alive if roles[p] == VILLAGER]
-            victim = int(rng.choice(villagers))
+            today, messages = [], ()
+            day += 1
+            if self.night:
+                wolf = next(p for p in alive if roles[p] == WOLF)
+                view = observe(wolf)
+                view.messages = rec.messages[-1] if rec.messages else ()
+                victim = self.night.choose(view, villagers)
+                if victim not in villagers:
+                    raise ValueError("Invalid night choice")
+            else:
+                victim = int(rng.choice(villagers))
             alive.remove(victim)
             revealed[victim] = VILLAGER
             rec.night_victims.append(victim)
             if self._winner(alive, roles) is not None:
                 break
             # ---- day vote ------------------------------------------------
-            day += 1
+            if seer in alive:
+                unseen = [p for p in alive if p != seer and p not in dict(rec.inspections)]
+                if unseen:
+                    p = int(rng.choice(unseen))
+                    rec.inspections.append((p, int(roles[p])))
+            if self.discussion:
+                statements = []
+                for speaker in alive:
+                    candidates = [p for p in alive if p != speaker]
+                    sign, target = agents[speaker].speak(observe(speaker), candidates)
+                    if (sign, target) != (0, None) and (sign not in (-1, 1) or target not in candidates):
+                        raise ValueError("Invalid statement")
+                    statements.append((speaker, sign, target))
+                messages = tuple(statements)
+                rec.messages.append(messages)
             order = list(rng.permutation(alive)) if self.ballot == "sequential" else list(alive)
-            today = []
             for voter in order:
                 voter = int(voter)
-                obs = Observation(
-                    me=voter, role=int(roles[voter]),
-                    partners=tuple(int(p) for p in alive if roles[p] == WOLF and p != voter)
-                    if roles[voter] == WOLF else (),
-                    day=day, alive=tuple(alive), revealed=dict(revealed),
-                    past_votes=past_votes, past_tallies=past_tallies,
-                    today=list(today) if self.ballot == "sequential" else [],
-                    ballot=self.ballot)
+                obs = observe(voter)
                 candidates = [p for p in alive if p != voter]
                 target = int(agents[voter].vote(obs, candidates))
                 assert target in candidates
@@ -115,6 +151,8 @@ class WerewolfGame:
                 break
 
         rec.winner = self._winner(alive, roles)
+        if self.night:
+            self.night.end(1.0 if rec.winner == WOLF else -1.0)
         for i, a in enumerate(agents):
             if hasattr(a, "end"):
                 a.end(1.0 if roles[i] == rec.winner else -1.0)

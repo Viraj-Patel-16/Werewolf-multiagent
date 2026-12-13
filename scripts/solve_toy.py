@@ -28,7 +28,7 @@ def main():
     rows, t0 = [], time.time()
     for it in range(1, ITERS + 1):
         solver.evaluate_and_update_policy()
-        if it == 1 or it % EVERY == 0:
+        if it in (1, ITERS) or it % EVERY == 0:
             nc = exploitability.nash_conv(game, solver.average_policy())
             rows.append((it, nc))
             print(f"iter {it:4d}  NashConv {nc:.5f}  ({time.time() - t0:.0f}s)", flush=True)

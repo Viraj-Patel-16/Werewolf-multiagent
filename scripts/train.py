@@ -1,12 +1,12 @@
 """Self-play training of tabular villagers and werewolves on the 8-player game.
 
 Usage:
-  python scripts/train.py --ballot sequential --mode shared --seed 0 --games 60000
+  python scripts/train.py --ballot sequential --mode shared --seed 0 --games 100000
   python scripts/train.py --ballot secret --mode independent --opponent heuristic
 
 --mode      shared (one table per role) | independent (one table per seat and role)
 --opponent  selfplay (werewolves learn too) | heuristic (fixed HeuristicWolf)
-Writes results/curves/<ballot>_<mode>_<opponent>_s<seed>.csv
+Saves learning curves and the final tables in results/curves/.
 """
 import argparse, csv, os, sys
 import numpy as np
@@ -68,16 +68,16 @@ def evaluate(game, seats, scorers, n):
         auc = roc_auc_score(y[h:], clf.predict_proba(X[h:])[:, 1])
     return dict(villager_win=wins / n, day1_hit=hit[1] / max(tot[1], 1),
                 day2_hit=hit[2] / max(tot[2], 1), day3_hit=hit[3] / max(tot[3], 1),
-                bussing=bus / max(wolf_votes, 1), mimicry_auc=auc)
+                bussing=bus / max(wolf_votes, 1), postgame_auc=auc)
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ballot", default="sequential")
-    ap.add_argument("--mode", default="shared")
-    ap.add_argument("--opponent", default="selfplay")
+    ap.add_argument("--ballot", choices=("secret", "simultaneous", "sequential"), default="sequential")
+    ap.add_argument("--mode", choices=("shared", "independent"), default="shared")
+    ap.add_argument("--opponent", choices=("selfplay", "heuristic"), default="selfplay")
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--games", type=int, default=60000)
+    ap.add_argument("--games", type=int, default=100000)
     ap.add_argument("--eval_every", type=int, default=5000)
     ap.add_argument("--eval_games", type=int, default=2000)
     args = ap.parse_args()
@@ -90,7 +90,7 @@ def main():
     path = os.path.join(out_dir, f"{args.ballot}_{args.mode}_{args.opponent}_s{args.seed}.csv")
     rows = []
     for g in range(args.games + 1):
-        if g % args.eval_every == 0:
+        if g % args.eval_every == 0 or g == args.games:
             r = dict(games=g, **evaluate(game, seats, scorers, args.eval_games))
             rows.append(r)
             print(path.split("/")[-1], r, flush=True)
@@ -98,6 +98,11 @@ def main():
                 w = csv.DictWriter(f, fieldnames=list(r.keys())); w.writeheader(); w.writerows(rows)
         if g < args.games:
             game.play(seats)
+
+    with open(path.replace(".csv", "_tables.txt"), "w") as f:
+        for i, scorer in enumerate(scorers):
+            for key, value in sorted(scorer.q.items()):
+                print(i, *key, value, file=f)
 
 
 if __name__ == "__main__":

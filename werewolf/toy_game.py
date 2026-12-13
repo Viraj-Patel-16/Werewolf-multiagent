@@ -1,4 +1,4 @@
-"""Toy Werewolf game for exact (CFR) analysis, written as an OpenSpiel Python game.
+"""Toy Werewolf game for CFR+ and exact policy evaluation, written as an OpenSpiel Python game.
 
 Rules
 -----

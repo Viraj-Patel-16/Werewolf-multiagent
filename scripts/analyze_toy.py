@@ -5,7 +5,7 @@ Usage: python scripts/analyze_toy.py [players] [days]
 * Villager win probability under the solved strategies vs everyone voting at random.
 * Day-1 mimicry per seat: reach-weighted total variation (TV) distance between the
   werewolf's vote and a villager's vote at the same public history (0 = indistinguishable).
-Appends to results/toy_summary.csv and writes results/toy_by_seat_<tag>.csv
+Updates results/toy_summary.csv and writes results/toy_by_seat_<tag>.csv
 """
 import csv, os, pickle, sys
 
@@ -80,13 +80,16 @@ def main():
     with open(os.path.join(RES, f"toy_by_seat_{tag}.csv"), "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["seat", "day1_mimicry_tv"]); w.writeheader(); w.writerows(rows)
     path = os.path.join(RES, "toy_summary.csv")
-    new = not os.path.exists(path)
-    with open(path, "a", newline="") as f:
+    rows = {}
+    if os.path.exists(path):
+        with open(path) as f:
+            rows = {row["game"]: list(row.values()) for row in csv.DictReader(f)}
+    rows[tag] = [tag, players, days, last[0], last[1], solved["vwin"], rand["vwin"]]
+    with open(path, "w", newline="") as f:
         w = csv.writer(f)
-        if new:
-            w.writerow(["game", "players", "days", "iterations", "nash_conv",
-                        "villager_win_solved", "villager_win_random"])
-        w.writerow([tag, players, days, last[0], last[1], solved["vwin"], rand["vwin"]])
+        w.writerow(["game", "players", "days", "iterations", "nash_conv",
+                    "villager_win_solved", "villager_win_random"])
+        w.writerows(rows.values())
 
 
 if __name__ == "__main__":

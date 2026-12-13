@@ -20,6 +20,10 @@ class Seat:
     def vote(self, obs, candidates):
         return self.policies[self.role].vote(obs, candidates)
 
+    def speak(self, obs, candidates):
+        p = self.policies[self.role]
+        return p.speak(obs, candidates) if hasattr(p, "speak") else (0, None)
+
     def end(self, reward):
         p = self.policies[self.role]
         if hasattr(p, "end"):
